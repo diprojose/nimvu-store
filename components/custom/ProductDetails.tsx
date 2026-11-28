@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import DOMPurify from "isomorphic-dompurify";
 import { Button } from "@/components/ui/button";
 import {
   Breadcrumb,
@@ -154,7 +155,10 @@ export default function ProductDetails({ product }: ProductDetailsProps) {
   // Helper to clean up HTML content styles
   const formatHtmlContent = (htmlContent: string) => {
     if (!htmlContent) return "";
-    let clean = htmlContent.replace(/style="[^"]*"/gi, "");
+    // El admin permite pegar HTML a mano: se quitan scripts, iframes y
+    // atributos de eventos (onclick, onerror…) antes de insertarlo.
+    let clean = DOMPurify.sanitize(htmlContent, { FORBID_TAGS: ["style", "iframe", "form"] });
+    clean = clean.replace(/style="[^"]*"/gi, "");
     clean = clean.replace(/width="[^"]*"/gi, "").replace(/height="[^"]*"/gi, "");
     clean = clean.replace(/&nbsp;/g, " ");
     // Algunas descripciones listan con "- " en párrafos sueltos: se vuelven una
