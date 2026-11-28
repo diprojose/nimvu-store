@@ -4,7 +4,7 @@ import Image from "next/image"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Minus, Plus, ShoppingCart } from "lucide-react"
-import { FrontendProduct } from "@/lib/api";
+import { FrontendProduct, needsCustomizer } from "@/lib/api";
 import { formatPrice } from "@/lib/utils";
 import { useCartStore } from '@/store/cart';
 import { trackAddToCart } from "@/lib/analytics";
@@ -29,7 +29,7 @@ const QuickView = ({ item }: { item: FrontendProduct }) => {
 
   const handleAddToCart = () => {
     // Un personalizable se compra desde su ficha, donde se escribe la frase.
-    if (item.isCustomizable) {
+    if (needsCustomizer(item)) {
       router.push(`/productos/${item.slug || item.id}`);
       return;
     }
@@ -113,7 +113,7 @@ const QuickView = ({ item }: { item: FrontendProduct }) => {
               className="flex-1 py-6 text-lg bg-black hover:bg-gray-800 text-white"
             >
               <ShoppingCart className="mr-2 w-5 h-5" />
-              {item.isCustomizable ? "Personalizar" : "Agregar al carrito"}
+              {needsCustomizer(item) ? "Personalizar" : "Agregar al carrito"}
             </Button>
           </div>
         </div>

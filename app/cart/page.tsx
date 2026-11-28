@@ -1,4 +1,4 @@
-import { products as productsApi, FrontendProduct } from "@/lib/api";
+import { products as productsApi, FrontendProduct, needsCustomizer } from "@/lib/api";
 import CartView from "@/components/custom/cart/CartView";
 
 /**
@@ -20,7 +20,7 @@ export default async function CartPage() {
         : p.price;
 
     crossSellProducts = all
-      .filter((p) => !p.isB2BOnly && !p.isCustomizable && p.stock > 0)
+      .filter((p) => !p.isB2BOnly && !needsCustomizer(p) && p.stock > 0)
       // De menor a mayor precio: se busca que sumar una pieza más sea una
       // decisión pequeña. Se piden 12 y no 10 porque el cliente descarta
       // después las que ya tenga en el carrito.

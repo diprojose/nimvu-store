@@ -97,6 +97,30 @@ export interface BackendBanner {
   updatedAt: string;
 }
 
+export type CustomKind = "TOTE" | "PET_BOWL";
+
+/** Color de la paleta de filamentos que el cliente puede elegir. */
+export interface FilamentColor {
+  id: string;
+  name: string;
+  hex: string;
+}
+
+/** Color elegido para una pieza, tal como viaja en el carrito y el pedido. */
+export interface CustomColorChoice {
+  part: string;
+  colorId: string;
+  name: string;
+  hex: string;
+}
+
+/**
+ * Un producto se compra desde su ficha (no con compra rápida) si el cliente
+ * escribe algo o elige colores.
+ */
+export const needsCustomizer = (p: { isCustomizable?: boolean; colorParts?: string[] }) =>
+  !!p.isCustomizable || (p.colorParts?.length ?? 0) > 0;
+
 export interface BackendProduct {
   id: string;
   name: string;
@@ -120,6 +144,8 @@ export interface BackendProduct {
   variants?: BackendVariant[];
   isB2BOnly?: boolean;
   isCustomizable?: boolean;
+  customKind?: CustomKind;
+  colorParts?: string[];
   /** Agregados denormalizados de las reseñas aprobadas. */
   ratingAverage?: number;
   ratingCount?: number;
@@ -166,6 +192,10 @@ export interface FrontendProduct {
   isB2BOnly?: boolean;
   /** El cliente escribe su propia frase (tote personalizable): no admite compra rápida. */
   isCustomizable?: boolean;
+  /** Qué escribe el cliente si isCustomizable: la frase del tote o el nombre de su mascota. */
+  customKind?: CustomKind;
+  /** Piezas que el cliente pinta con la paleta de filamentos ([] = sin colores). */
+  colorParts?: string[];
   /** Fecha de última modificación en backend; la usa el sitemap como lastModified. */
   updatedAt?: string;
   /** Promedio de estrellas sobre las reseñas aprobadas (0 si no hay ninguna). */
@@ -218,6 +248,8 @@ const adaptProduct = (product: BackendProduct): FrontendProduct => {
     discountEndDate: product.discountEndDate || null,
     isB2BOnly: product.isB2BOnly || false,
     isCustomizable: product.isCustomizable || false,
+    customKind: product.customKind ?? "TOTE",
+    colorParts: product.colorParts ?? [],
     updatedAt: product.updatedAt,
     ratingAverage: product.ratingAverage ?? 0,
     ratingCount: product.ratingCount ?? 0,
@@ -385,6 +417,14 @@ export const categories = {
     });
     return data;
   }
+};
+
+export const filamentColors = {
+  /** Paleta activa; el admin la refresca con la etiqueta "filament-colors". */
+  listActive: async () =>
+    fetchWrapper<FilamentColor[]>(`/filament-colors?activeOnly=true`, {
+      next: { revalidate: 300, tags: ['filament-colors'] },
+    }),
 };
 
 export const universes = {

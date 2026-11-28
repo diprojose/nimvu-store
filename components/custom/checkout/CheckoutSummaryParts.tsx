@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CartItem } from "@/store/cart";
 import { formatPrice } from "@/lib/utils";
+import CustomizationSummary from "@/components/custom/CustomizationSummary";
 
 /**
  * Piezas compartidas entre el resumen de escritorio (columna sticky) y el de
@@ -38,9 +39,11 @@ export const SummaryItems: FC<{ items: CartItem[] }> = ({ items }) => (
         <div className="flex-1">
           <p className="font-medium text-sm line-clamp-2">{product.title}</p>
           {product.variantName && <p className="text-xs text-gray-500">{product.variantName}</p>}
-          {product.customText && (
-            <p className="text-xs text-gray-500 whitespace-pre-line">Frase: “{product.customText}.”</p>
-          )}
+          <CustomizationSummary
+            customText={product.customText}
+            customKind={product.customKind}
+            customColors={product.customColors}
+          />
         </div>
         <div className="text-sm font-medium">{formatPrice(product.unit_price)}</div>
       </div>
