@@ -33,7 +33,7 @@ const QuickView = ({ item }: { item: FrontendProduct }) => {
       router.push(`/productos/${item.slug || item.id}`);
       return;
     }
-    const variantId = item.variants?.[0]?.id || item.id;
+    const variantId = item.id;
     addToCart(item, variantId, quantity);
     trackAddToCart(item, quantity);
     notifyAdded(variantId);

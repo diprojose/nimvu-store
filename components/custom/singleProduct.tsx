@@ -31,8 +31,9 @@ const ProductItem: FC<ProductItemProps> = ({ item }: ProductItemProps): ReactEle
       router.push(`/productos/${item.slug || item.id}`);
       return;
     }
-    // Add logic to select variant if needed, for now default to first or product ID
-    const variantId: string = item.variants?.[0]?.id || item.id;
+    // Igual que la ficha: se agrega el producto principal ("Original"), no la
+    // primera variante. Las variantes se eligen en la ficha.
+    const variantId: string = item.id;
     addToCart(item, variantId, 1);
     trackAddToCart(item, 1);
     notifyAdded(variantId);
