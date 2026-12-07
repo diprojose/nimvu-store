@@ -3,6 +3,7 @@ import React, { FC, ReactElement, useEffect, useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { formatPrice } from "@/lib/utils";
+import CustomizationSummary from "@/components/custom/CustomizationSummary";
 import { useCartStore, CartState, CartItem } from '@/store/cart';
 import { useCartUIStore } from '@/store/cartUI';
 import { Minus, Plus, Trash2 } from "lucide-react";
@@ -101,9 +102,12 @@ const CartProductItem: FC<CartProductItemProps> = ({ item, cart, isB2BContext }:
         {item.variantName && (
           <span className="text-xs text-gray-500 mt-0.5">{item.variantName}</span>
         )}
-        {item.customText && (
-          <span className="text-xs text-gray-500 mt-0.5 whitespace-pre-line">Frase: “{item.customText}.”</span>
-        )}
+        <CustomizationSummary
+          customText={item.customText}
+          customKind={item.customKind}
+          customColors={item.customColors}
+          className="mt-0.5"
+        />
         <div className="flex items-center gap-2 mt-1">
           {originalPrice && originalPrice > displayPrice ? (
             <>

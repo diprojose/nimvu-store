@@ -423,6 +423,7 @@ export default function CheckoutPage() {
           productId: item.productId,
           variantId: item.variantId === item.productId ? undefined : item.variantId,
           customText: item.customText,
+          customColors: item.customColors?.map(({ part, colorId }) => ({ part, colorId })),
           quantity: item.quantity,
           price: item.price
         })),
@@ -540,6 +541,7 @@ export default function CheckoutPage() {
           productId: item.productId,
           variantId: item.variantId === item.productId ? undefined : item.variantId,
           customText: item.customText,
+          customColors: item.customColors?.map(({ part, colorId }) => ({ part, colorId })),
           quantity: item.quantity,
           price: item.price
         })),

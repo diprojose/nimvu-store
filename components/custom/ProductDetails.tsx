@@ -18,7 +18,8 @@ import dynamic from "next/dynamic";
 import { useCartStore, cartItemId } from '@/store/cart';
 import { CUSTOM_TEXT_MAX_LENGTH, customTextError, normalizeCustomText } from "@/lib/tote-art";
 import { useAddedToCart } from "@/hooks/useAddedToCart";
-import { FrontendProduct } from "@/lib/api";
+import { FrontendProduct, FilamentColor, CustomColorChoice } from "@/lib/api";
+import { PET_NAME_MAX_LENGTH, normalizePetName, petNameError } from "@/lib/pet-bowl";
 import { formatPrice } from "@/lib/utils";
 import { trackAddToCart } from "@/lib/analytics";
 import {
@@ -36,21 +37,46 @@ const TotePreview = dynamic(() => import("@/components/custom/tote/TotePreview")
   loading: () => <div className="w-full aspect-square bg-gray-100 rounded-lg animate-pulse" />,
 });
 
+// Igual que el tote: solo lo descargan los platos personalizables.
+const PetBowlPreview = dynamic(() => import("@/components/custom/pet-bowl/PetBowlPreview"), {
+  ssr: false,
+  loading: () => <div className="w-full aspect-square bg-gray-100 rounded-lg animate-pulse" />,
+});
+
 export interface ProductDetailsProps {
   product: FrontendProduct;
+  /** Paleta activa de filamentos; solo llega si el producto tiene piezas con color. */
+  palette?: FilamentColor[];
 }
 
 type VariantType = FrontendProduct["variants"][number];
 
-export default function ProductDetails({ product }: ProductDetailsProps) {
+export default function ProductDetails({ product, palette = [] }: ProductDetailsProps) {
   const [selectedVariant, setSelectedVariant] = useState<VariantType | null>(null);
   const [quantity, setQuantity] = useState(1);
   const [carouselApi, setCarouselApi] = useState<CarouselApi>();
   const [currentSlide, setCurrentSlide] = useState(0);
   const [slideCount, setSlideCount] = useState(0);
 
-  // Personalizable: la frase que el cliente escribe y si cabe en el recuadro.
-  const isCustomizable = !!product.isCustomizable;
+  // Personalizable: la frase del tote (con su recuadro) o el nombre de la
+  // mascota en el plato. Los colores por pieza son aparte: un producto puede
+  // tener colores sin texto.
+  const isPetBowl = !!product.isCustomizable && product.customKind === "PET_BOWL";
+  const isCustomizable = !!product.isCustomizable && !isPetBowl; // tote
+  const hasLivePreview = isCustomizable || isPetBowl;
+  const colorParts = product.colorParts ?? [];
+  const hasColors = colorParts.length > 0;
+  // Por defecto cada pieza arranca con un color distinto, para que la vista
+  // previa ya muestre las dos piezas.
+  const [chosenColors, setChosenColors] = useState<Record<string, string>>(() =>
+    Object.fromEntries(colorParts.map((part, i) => [part, palette[i % Math.max(palette.length, 1)]?.id ?? ""]))
+  );
+  const colorOf = (part?: string) => palette.find((c) => c.id === (part ? chosenColors[part] : undefined));
+  const colorsUnavailable = hasColors && palette.length === 0;
+  const [petName, setPetName] = useState("");
+  const petNameRef = useRef<HTMLInputElement | null>(null);
+  const normalizedPetName = normalizePetName(petName);
+  const petError = isPetBowl ? petNameError(petName) : null;
   const [customText, setCustomText] = useState("");
   // Renglones tal como los ve el cliente en el bolso; `null` = no cabe.
   const [toteLines, setToteLines] = useState<string[] | null>([]);
@@ -64,6 +90,7 @@ export default function ProductDetails({ product }: ProductDetailsProps) {
       (textFits ? null : "Esa frase no cabe en el bolso. Prueba con palabras más cortas.");
   // El campo vacío no se marca en rojo hasta que intenten comprar.
   const showCustomError = !!customError && (normalizedText.length > 0 || triedToAdd);
+  const showPetError = !!petError && (normalizedPetName.length > 0 || triedToAdd);
 
   const addToCart = useCartStore((state) => state.addItem);
   const notifyAdded = useAddedToCart();
@@ -122,10 +149,46 @@ export default function ProductDetails({ product }: ProductDetailsProps) {
       return;
     }
 
+    if (isPetBowl || hasColors) {
+      if (petError) {
+        setTriedToAdd(true);
+        petNameRef.current?.focus();
+        return;
+      }
+      if (colorsUnavailable) return;
+      const colors: CustomColorChoice[] = colorParts.flatMap((part) => {
+        const c = colorOf(part);
+        return c ? [{ part, colorId: c.id, name: c.name, hex: c.hex }] : [];
+      });
+      const custom = {
+        text: isPetBowl ? normalizedPetName : undefined,
+        kind: isPetBowl ? ("PET_BOWL" as const) : undefined,
+        colors,
+      };
+      addToCart(product, variantId, quantity, custom);
+      trackAddToCart(product, quantity);
+      notifyAdded(cartItemId(variantId, custom));
+      return;
+    }
+
     addToCart(product, variantId, quantity);
     trackAddToCart(product, quantity);
     notifyAdded(variantId);
   };
+
+  // Vista previa en vivo: reemplaza la primera foto en el tote y el plato.
+  const fundaColor = colorOf(colorParts[0]);
+  const baseColor = colorOf(colorParts[1]);
+  const renderPreview = (sizes: string) =>
+    isCustomizable ? (
+      <TotePreview text={customText} onLinesChange={setToteLines} priority sizes={sizes} />
+    ) : isPetBowl ? (
+      <PetBowlPreview
+        name={normalizedPetName.slice(0, PET_NAME_MAX_LENGTH)}
+        fundaHex={fundaColor?.hex ?? "#E9E1D2"}
+        baseHex={baseColor?.hex ?? fundaColor?.hex ?? "#1F5560"}
+      />
+    ) : null;
 
   // Sync carousel dot indicators
   const onSelect = useCallback((api: CarouselApi) => {
@@ -148,9 +211,9 @@ export default function ProductDetails({ product }: ProductDetailsProps) {
   // En un personalizable la primera foto es la portada del catálogo (el bolso
   // sin frase), y aquí ya la reemplaza la vista previa en vivo: mostrarla
   // debajo sería el mismo bolso dos veces. Las demás fotos sí se muestran.
-  const currentImages = isCustomizable ? (baseImages ?? []).slice(1) : baseImages;
+  const currentImages = hasLivePreview ? (baseImages ?? []).slice(1) : baseImages;
   // La vista previa cuenta como imagen: un personalizable nunca queda "sin fotos".
-  const hasGallery = isCustomizable || (currentImages && currentImages.length > 0);
+  const hasGallery = hasLivePreview || (currentImages && currentImages.length > 0);
 
   // Helper to clean up HTML content styles
   const formatHtmlContent = (htmlContent: string) => {
@@ -223,14 +286,9 @@ export default function ProductDetails({ product }: ProductDetailsProps) {
                   className="w-full"
                 >
                   <CarouselContent>
-                    {isCustomizable && (
-                      <CarouselItem key="tote-preview">
-                        <TotePreview
-                          text={customText}
-                          onLinesChange={setToteLines}
-                          priority
-                          sizes="(max-width: 1024px) 100vw, 50vw"
-                        />
+                    {hasLivePreview && (
+                      <CarouselItem key="live-preview">
+                        {renderPreview("(max-width: 1024px) 100vw, 50vw")}
                       </CarouselItem>
                     )}
                     {currentImages.map((img: { id: string; url: string }) => (
@@ -276,9 +334,7 @@ export default function ProductDetails({ product }: ProductDetailsProps) {
 
           {/* ── Desktop: Stack vertical ────────────────────────────────── */}
           <div className="hidden lg:flex flex-col gap-8">
-            {isCustomizable && (
-              <TotePreview text={customText} onLinesChange={setToteLines} priority sizes="58vw" />
-            )}
+            {hasLivePreview && renderPreview("58vw")}
             {currentImages?.map((img: { id: string; url: string }) => (
               <div key={img.id} className="relative w-full aspect-square bg-gray-100 rounded-lg overflow-hidden">
                 <Image
@@ -438,13 +494,99 @@ export default function ProductDetails({ product }: ProductDetailsProps) {
             </div>
           )}
 
+          {/* Plato: nombre de la mascota, que se ve en vivo en la vista previa */}
+          {isPetBowl && (
+            <div className="space-y-2">
+              <div className="flex items-baseline justify-between gap-3">
+                <label htmlFor="pet-name" className="text-sm font-medium text-gray-900 dark:text-white">
+                  Nombre de tu mascota
+                </label>
+                <span
+                  className={`text-xs tabular-nums ${
+                    normalizedPetName.length > PET_NAME_MAX_LENGTH ? "text-red-600 font-medium" : "text-gray-500"
+                  }`}
+                >
+                  {normalizedPetName.length}/{PET_NAME_MAX_LENGTH}
+                </span>
+              </div>
+              <input
+                id="pet-name"
+                ref={petNameRef}
+                value={petName}
+                onChange={(e) => setPetName(e.target.value)}
+                onFocus={() => carouselApi?.scrollTo(0)}
+                maxLength={PET_NAME_MAX_LENGTH + 8}
+                placeholder="Luna"
+                autoComplete="off"
+                aria-invalid={showPetError}
+                aria-describedby="pet-name-help"
+                className={`w-full rounded-md border bg-white px-3 py-2.5 text-base text-black placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-black/70 ${
+                  showPetError ? "border-red-500" : "border-gray-300"
+                }`}
+              />
+              <p
+                id="pet-name-help"
+                className={`text-sm ${showPetError ? "text-red-600 font-medium" : "text-gray-600 dark:text-gray-400"}`}
+              >
+                {showPetError ? petError : "Va en relieve al frente del plato. Míralo mientras escribes."}
+              </p>
+            </div>
+          )}
+
+          {/* Colores por pieza, de la paleta de filamentos disponibles */}
+          {hasColors && (
+            <div className="space-y-4">
+              {colorsUnavailable && (
+                <p className="text-sm text-orange-700 font-medium">
+                  Por ahora no tenemos colores disponibles para este producto. Escríbenos y te avisamos.
+                </p>
+              )}
+              {!colorsUnavailable &&
+                colorParts.map((part) => {
+                  const selected = colorOf(part);
+                  return (
+                    <fieldset key={part} className="space-y-2">
+                      <legend className="text-sm text-gray-700 dark:text-gray-300">
+                        {part}:{" "}
+                        <span className="font-medium text-gray-900 dark:text-white">{selected?.name ?? "Elige un color"}</span>
+                      </legend>
+                      <div className="flex flex-wrap gap-2.5">
+                        {palette.map((c) => {
+                          const active = selected?.id === c.id;
+                          return (
+                            <button
+                              key={c.id}
+                              type="button"
+                              onClick={() => {
+                                setChosenColors((prev) => ({ ...prev, [part]: c.id }));
+                                carouselApi?.scrollTo(0);
+                              }}
+                              aria-pressed={active}
+                              aria-label={`${part}: ${c.name}`}
+                              title={c.name}
+                              className={`h-9 w-9 rounded-full border transition-shadow ${
+                                active
+                                  ? "border-white ring-2 ring-black dark:ring-white ring-offset-1"
+                                  : "border-black/15 hover:ring-2 hover:ring-black/30"
+                              }`}
+                              style={{ background: c.hex }}
+                            />
+                          );
+                        })}
+                      </div>
+                    </fieldset>
+                  );
+                })}
+            </div>
+          )}
+
           {/* Quantity and Add to Cart: siempre en una fila, también en celular */}
           <div className="flex flex-col gap-2">
             <div className="flex flex-row gap-3 sm:gap-4">
               <div className={`flex items-center border border-gray-300 rounded-md w-fit bg-white text-black ${isOutOfStock ? 'opacity-50' : ''}`}>
                 <button
                   onClick={() => handleQuantityChange(-1)}
-                  disabled={isOutOfStock}
+                  disabled={isOutOfStock || colorsUnavailable}
                   className="p-3 hover:bg-gray-50 transition-colors disabled:cursor-not-allowed"
                   aria-label="Disminuir cantidad"
                 >
@@ -462,16 +604,18 @@ export default function ProductDetails({ product }: ProductDetailsProps) {
               </div>
               <Button
                 onClick={handleAddToCart}
-                disabled={isOutOfStock}
+                disabled={isOutOfStock || colorsUnavailable}
                 className="flex-1 h-12 text-base shadow-none bg-black hover:bg-gray-800 text-white dark:bg-white dark:text-black dark:hover:bg-gray-200 disabled:bg-gray-300 disabled:text-gray-500 disabled:cursor-not-allowed disabled:shadow-none dark:disabled:bg-gray-700 dark:disabled:text-gray-400"
               >
                 <ShoppingCart className="mr-2 w-5 h-5" />
                 {isOutOfStock ? 'Agotado' : 'Agregar al Carrito'}
               </Button>
             </div>
-            {isCustomizable && (
+            {(isCustomizable || isPetBowl || hasColors) && (
               <p className="text-sm text-gray-600 dark:text-gray-400">
-                Lo estampamos solo para ti, así que no tiene cambio ni devolución.{" "}
+                {isCustomizable
+                  ? "Lo estampamos solo para ti, así que no tiene cambio ni devolución."
+                  : "Lo imprimimos solo para ti, así que no tiene cambio ni devolución."}{" "}
                 <Link href="/politicas-de-devoluciones" className="underline underline-offset-2">
                   Ver política
                 </Link>

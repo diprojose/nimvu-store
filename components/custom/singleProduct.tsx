@@ -3,7 +3,7 @@ import React, { FC, ReactElement, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FrontendProduct } from "@/lib/api";
+import { FrontendProduct, needsCustomizer } from "@/lib/api";
 import { cn, formatPrice } from "@/lib/utils";
 import { ShoppingCart, Eye } from "lucide-react";
 import { useCartStore } from '@/store/cart';
@@ -27,7 +27,7 @@ const ProductItem: FC<ProductItemProps> = ({ item }: ProductItemProps): ReactEle
   const handleAddToCart = (): void => {
     // Un personalizable no se puede agregar sin frase: se lleva al cliente a
     // la ficha, que es donde la escribe y la ve en el bolso.
-    if (item.isCustomizable) {
+    if (needsCustomizer(item)) {
       router.push(`/productos/${item.slug || item.id}`);
       return;
     }
@@ -112,7 +112,7 @@ const ProductItem: FC<ProductItemProps> = ({ item }: ProductItemProps): ReactEle
         onClick={handleAddToCart}
         className="w-full mt-4 bg-black text-white text-sm font-medium py-2.5 rounded hover:bg-gray-800 transition-colors"
       >
-        {item.isCustomizable ? "Personalizar" : "Agregar al carrito"}
+        {needsCustomizer(item) ? "Personalizar" : "Agregar al carrito"}
       </button>
       <Modal
         isOpen={isModalOpen}

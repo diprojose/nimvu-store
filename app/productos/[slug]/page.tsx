@@ -1,5 +1,5 @@
 import { Metadata } from 'next';
-import { products, FrontendProduct } from "@/lib/api";
+import { products, filamentColors, FrontendProduct, FilamentColor } from "@/lib/api";
 import ProductDetails from "@/components/custom/ProductDetails";
 import RelatedProducts from "@/components/custom/RelatedProducts";
 import ProductReviews from "@/components/custom/reviews/ProductReviews";
@@ -90,6 +90,17 @@ export default async function ProductPage({ params }: PageProps) {
     related = [];
   }
 
+  // La paleta solo hace falta en productos con piezas de color. Si falla, la
+  // ficha avisa que no hay colores en vez de romperse.
+  let palette: FilamentColor[] = [];
+  if ((product.colorParts?.length ?? 0) > 0) {
+    try {
+      palette = await filamentColors.listActive();
+    } catch {
+      palette = [];
+    }
+  }
+
   return (
     <>
       <script
@@ -102,7 +113,7 @@ export default async function ProductPage({ params }: PageProps) {
       />
       {/* Inter como en el resto del sitio: el body usa la fuente del sistema */}
       <div className="font-inter">
-        <ProductDetails product={product} />
+        <ProductDetails product={product} palette={palette} />
         <div className="mx-auto max-w-350 px-5 md:px-16">
           <ProductReviews
             productId={product.id}

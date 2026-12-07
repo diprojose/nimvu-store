@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { products as productsApi, FrontendProduct } from '@/lib/api';
+import { products as productsApi, FrontendProduct, needsCustomizer } from '@/lib/api';
 
 const MAX_SUGERENCIAS = 12;
 
@@ -72,7 +72,7 @@ export async function GET(request: Request) {
       // Se filtra por el stock del producto base porque es contra ese que se
       // agrega desde la tira: sin variante, el backend descuenta `product.stock`.
       // Los personalizables quedan fuera: no se pueden agregar sin escribir la frase.
-      .filter((p) => !p.isB2BOnly && !p.isCustomizable && p.stock > 0 && !enCarrito.has(p.id))
+      .filter((p) => !p.isB2BOnly && !needsCustomizer(p) && p.stock > 0 && !enCarrito.has(p.id))
       // De menor a mayor precio: sumar una pieza más debe sentirse una decisión
       // pequeña, no una segunda compra.
       .sort((a, b) => effectivePrice(a) - effectivePrice(b));

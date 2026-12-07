@@ -1,5 +1,13 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import type { CustomColorChoice, CustomKind } from '@/lib/api';
+
+/** Lo que el cliente personalizó en una línea del carrito. */
+export interface CartCustomization {
+  text?: string;
+  kind?: CustomKind;
+  colors?: CustomColorChoice[];
+}
 
 export interface CartItem {
   id: string; // unique ID for the cart item (can be variantId for simplicity if no duplicates allowed)
@@ -9,6 +17,10 @@ export interface CartItem {
   variantName?: string;
   /** Frase del cliente en un producto personalizable, ya normalizada. */
   customText?: string;
+  /** Si el texto es la frase del tote o el nombre de la mascota (cambia cómo se muestra). */
+  customKind?: CustomKind;
+  /** Color elegido por pieza en productos con colores. */
+  customColors?: CustomColorChoice[];
   thumbnail: string;
   price: number;
   originalPrice?: number;
@@ -27,7 +39,7 @@ export interface CartState {
    */
   couponCode: string | null;
   setCouponCode: (code: string | null) => void;
-  addItem: (product: any, variantId: string, quantity: number, customText?: string) => void;
+  addItem: (product: any, variantId: string, quantity: number, custom?: string | CartCustomization) => void;
   removeItem: (itemId: string) => void;
   updateQuantity: (itemId: string, quantity: number) => void;
   clearCart: () => void;
@@ -36,12 +48,15 @@ export interface CartState {
 }
 
 /**
- * Id de una línea del carrito. Dos bolsos con frases distintas son productos
- * distintos para el cliente, así que la frase forma parte del id: cada una
- * tiene su línea y su cantidad.
+ * Id de una línea del carrito. Dos bolsos con frases distintas (o dos platos
+ * con colores distintos) son productos distintos para el cliente, así que la
+ * personalización forma parte del id: cada una tiene su línea y su cantidad.
  */
-export const cartItemId = (variantId: string, customText?: string) =>
-  customText ? `${variantId}::${customText}` : variantId;
+export const cartItemId = (variantId: string, custom?: string | CartCustomization) => {
+  const c = typeof custom === 'string' ? { text: custom } : custom;
+  const colors = c?.colors?.map((x) => `${x.part}=${x.colorId}`).join(',');
+  return [variantId, c?.text, colors].filter(Boolean).join('::');
+};
 
 export const useCartStore = create<CartState>()(
   persist(
@@ -53,9 +68,10 @@ export const useCartStore = create<CartState>()(
         set({ couponCode: code ? code.trim().toUpperCase() : null });
       },
 
-      addItem: (product: any, variantId: string, quantity: number, customText?: string) => {
+      addItem: (product: any, variantId: string, quantity: number, custom?: string | CartCustomization) => {
         const { items } = get();
-        const id = cartItemId(variantId, customText);
+        const c: CartCustomization = typeof custom === 'string' ? { text: custom } : custom ?? {};
+        const id = cartItemId(variantId, c);
         const existingItemIndex = items.findIndex((item) => item.id === id);
 
         // Find the variant details
@@ -90,7 +106,9 @@ export const useCartStore = create<CartState>()(
               {
                 id,
                 variantId,
-                customText,
+                customText: c.text,
+                customKind: c.text ? c.kind : undefined,
+                customColors: c.colors?.length ? c.colors : undefined,
                 productId: product.id,
                 title: product.title,
                 variantName: variant?.title || variant?.name,
