@@ -455,7 +455,8 @@ function ProfileContent() {
                           )}
                         </div>
                         <div>
-                          <p className="text-sm font-medium">{item.product?.name || "Producto"}</p>
+                          {/* Lo hecho a medida ("Otro") lleva el nombre de lo que se vendió. */}
+                          <p className="text-sm font-medium">{item.customName || item.product?.name || "Producto"}</p>
                           <p className="text-xs text-gray-500">Cant: {item.quantity}</p>
                         </div>
                       </div>
